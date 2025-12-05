@@ -1,0 +1,61 @@
+version: '3.8'
+
+services:
+  db:
+    image: postgres:15-alpine  # Используем alpine для меньшего размера
+    environment:
+      POSTGRES_DB: birzha_db
+      POSTGRES_USER: birzha_user
+      POSTGRES_PASSWORD: birzha_password
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks:
+      - birzha-net
+
+  backend:
+    build: 
+      context: ./API
+      dockerfile: Dockerfile  # Обязательно с большой буквы!
+    environment:
+      DATABASE_URL: postgres://birzha_user:birzha_password@db:5432/birzha_db?sslmode=disable
+      DEBUG: 'True'
+      ALLOWED_HOSTS: '*'
+    volumes:
+      - ./API:/app
+    ports:
+      - "8000:8000"
+    depends_on:
+      - db
+    networks:
+      - birzha-net
+    command: sh -c "python manage.py makemigrations && python manage.py migrate && python manage.py runserver 0.0.0.0:8000"
+
+  frontend:
+    build:
+      context: ./front
+      dockerfile: Dockerfile  # Обязательно с большой буквы!
+    volumes:
+      - ./front:/app
+      - /app/node_modules
+    ports:
+      - "5173:5173"
+    networks:
+      - birzha-net
+    depends_on:
+      - backend
+
+# Критически важно: добавляем healthcheck для БД!
+  # db:
+  #   # ... предыдущие настройки db
+  #   healthcheck:
+  #     test: ["CMD-SHELL", "pg_isready -U birzha_user -d birzha_db"]
+  #     interval: 5s
+  #     timeout: 5s
+  #     retries: 15
+
+volumes:
+  postgres_data:
+
+networks:
+  birzha-net:
+    driver: bridge
